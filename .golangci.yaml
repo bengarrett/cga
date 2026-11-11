@@ -1,0 +1,46 @@
+version: '2'
+linters:
+  default: all
+  disable:
+    - depguard
+    - exhaustruct
+    - gomodguard # retired
+    - nlreturn
+    - noinlineerr
+    - varnamelen
+    - wsl
+    - wsl_v5
+  settings:
+    cyclop:
+      max-complexity: 15
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - linters:
+          - exhaustive
+          - exhaustruct_v5
+          - gochecknoinits
+          - gocognit
+          - goconst
+          - wrapcheck
+        path: _test.go
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
+formatters:
+  enable:
+    - gci
+    - gofmt
+    - gofumpt
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
