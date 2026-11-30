@@ -1,0 +1,280 @@
+//nolint:nonamedreturns
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"io"
+
+	"github.com/bengarrett/cga/internal/com"
+)
+
+const (
+	// Width is the native horizontal resolution of CGA 320x200 4-color graphics.
+	Width = 320
+	// Height is the native vertical resolution of CGA 320x200 4-color graphics.
+	Height = 200
+	// Scale is the integer nearest-neighbor multiplier applied to decoded CGA images.
+	Scale = 4
+)
+
+const (
+	bankSize = 8192
+	cgaSize  = bankSize * 2
+	rows     = 80
+
+	spiMin = 16000
+	spiLen = 5
+
+	bsaveLen   = 7
+	bsaveMagic = 0xFD
+	bsaveSegm  = 0xB800
+
+	linearSize = Height * rows // 16000 bytes
+	linearLen  = 6
+	linearBPP  = 2
+
+	jmpNear = 0xE9
+	jmpShrt = 0xEB
+)
+
+// ErrUnsupported indicates the input does not contain a recognized CGA graphics dump.
+var ErrUnsupported = errors.New("cga: unsupported graphics dump")
+
+// Standard IBM CGA RGBI hardware colors.
+//
+//nolint:mnd,gochecknoglobals
+var (
+	cgaBlack        = color.NRGBA{R: 0, G: 0, B: 0, A: 255}       // #000000
+	cgaGreen        = color.NRGBA{R: 0, G: 170, B: 0, A: 255}     // #00AA00
+	cgaCyan         = color.NRGBA{R: 0, G: 170, B: 170, A: 255}   // #00AAAA
+	cgaRed          = color.NRGBA{R: 170, G: 0, B: 0, A: 255}     // #AA0000
+	cgaMagenta      = color.NRGBA{R: 170, G: 0, B: 170, A: 255}   // #AA00AA
+	cgaBrown        = color.NRGBA{R: 170, G: 85, B: 0, A: 255}    // #AA5500
+	cgaLightGray    = color.NRGBA{R: 170, G: 170, B: 170, A: 255} // #AAAAAA
+	cgaLightGreen   = color.NRGBA{R: 85, G: 255, B: 85, A: 255}   // #55FF55
+	cgaLightCyan    = color.NRGBA{R: 85, G: 255, B: 255, A: 255}  // #55FFFF
+	cgaLightRed     = color.NRGBA{R: 255, G: 85, B: 85, A: 255}   // #FF5555
+	cgaLightMagenta = color.NRGBA{R: 255, G: 85, B: 255, A: 255}  // #FF55FF
+	cgaYellow       = color.NRGBA{R: 255, G: 255, B: 85, A: 255}  // #FFFF55
+	cgaWhite        = color.NRGBA{R: 255, G: 255, B: 255, A: 255} // #FFFFFF
+)
+
+// Standard 4-color CGA graphics palettes (Mode 4 Palettes 0 & 1 and Mode 5, high and low intensity).
+// For a visualization of the palettes, see https://en.wikipedia.org/wiki/Color_Graphics_Adapter#320_%C3%97_200
+//
+//nolint:gochecknoglobals
+var (
+	// PaletteCyan is CGA mode 4, palette 1, high intensity.
+	PaletteCyan = color.Palette{cgaBlack, cgaLightCyan, cgaLightMagenta, cgaWhite}
+	// PaletteCyanLow is CGA mode 4, palette 1, low intensity.
+	PaletteCyanLow = color.Palette{cgaBlack, cgaCyan, cgaMagenta, cgaLightGray}
+	// PaletteGreen is CGA mode 4, palette 0, high intensity.
+	PaletteGreen = color.Palette{cgaBlack, cgaLightGreen, cgaLightRed, cgaYellow}
+	// PaletteGreenLow is CGA mode 4, palette 0, low intensity.
+	PaletteGreenLow = color.Palette{cgaBlack, cgaGreen, cgaRed, cgaBrown}
+	// PaletteRed is CGA mode 5, high intensity.
+	PaletteRed = color.Palette{cgaBlack, cgaLightCyan, cgaLightRed, cgaWhite}
+	// PaletteRedLow is CGA mode 5, low intensity.
+	PaletteRedLow = color.Palette{cgaBlack, cgaCyan, cgaRed, cgaLightGray}
+)
+
+// Decode reads an image from r and returns it as an image.Image.
+// Limitation: The file must be ....
+func Decode(r io.Reader) (img image.Image, err error) {
+	const format = "cga decode reader: %w"
+	var d decoder
+	d.data, err = io.ReadAll(r)
+	if err != nil {
+		return img, fmt.Errorf(format, err)
+	}
+
+	out := d.decode()
+	if len(out) < 1 {
+		return img, ErrUnsupported
+	}
+
+	pal := d.paletted(out)
+	return pal, nil
+}
+
+func (d *decoder) paletted(data []byte) *image.Paletted {
+	if len(d.p) == 0 {
+		d.p = PaletteCyan
+	}
+	if d.scale < 1 || d.scale > Scale {
+		d.scale = Scale
+	}
+
+	x1 := Width * d.scale
+	y1 := Height * d.scale
+	img := image.NewPaletted(image.Rect(0, 0, x1, y1), d.p)
+	const (
+		banks = 2
+		mask  = 3 // 2-bit mask
+		bpp   = 2 // bits per pixel
+		shift = 6
+		ppb   = 4 // pixel per byte
+	)
+	for y := range Height {
+		bankOffset := (y / banks) * rows
+		if y%banks == 1 {
+			bankOffset += bankSize
+		}
+		if bankOffset+rows > len(data) {
+			break
+		}
+		row := data[bankOffset : bankOffset+rows]
+		dstRow := y * d.scale * img.Stride
+		firstLine := img.Pix[dstRow : dstRow+x1]
+		for bx := range rows {
+			b := row[bx]
+			baseX := bx * ppb * d.scale
+			for p := range ppb {
+				idx := (b >> (shift - bpp*p)) & mask
+				px := baseX + p*d.scale
+				for sx := range d.scale {
+					firstLine[px+sx] = idx
+				}
+			}
+		}
+		for sy := 1; sy < d.scale; sy++ {
+			nextRow := dstRow + sy*img.Stride
+			copy(img.Pix[nextRow:nextRow+x1], firstLine)
+		}
+	}
+	return img
+}
+
+type decoder struct {
+	data []byte
+
+	p     color.Palette
+	scale int
+}
+
+func (d *decoder) decode() []byte {
+	buf, ok := d.decodeSPI()
+	if ok {
+		return buf
+	}
+	buf, ok = d.decodeBSave()
+	if ok {
+		return buf
+	}
+	buf, ok = d.decodeLinear()
+	if ok {
+		return buf
+	}
+	buf, ok = d.decodeVRAM()
+	if ok {
+		return buf
+	}
+	buf, ok = com.Decode(d.data)
+	if ok {
+		return buf
+	}
+	// not valid
+	return nil
+}
+
+func (d *decoder) decodeSPI() ([]byte, bool) {
+	sig := []byte("SPI")
+	if len(d.data) < spiLen {
+		return nil, false
+	}
+	if d.data[0] != jmpNear && d.data[0] != jmpShrt && !bytes.HasPrefix(d.data, sig) {
+		return nil, false
+	}
+
+	for searchFrom := 0; ; {
+		rel := bytes.Index(d.data[searchFrom:], sig)
+		if rel < 0 {
+			return nil, false
+		}
+		idx := searchFrom + rel
+		if out, ok := decodeSPI(d.data[idx:]); ok {
+			return out, true
+		}
+		searchFrom = idx + 1
+	}
+}
+
+func decodeSPI(tail []byte) ([]byte, bool) {
+	if len(tail) < spiLen {
+		return nil, false
+	}
+	pairCount := int(binary.LittleEndian.Uint16(tail[3:5]))
+	if spiLen+2*pairCount != len(tail) {
+		return nil, false
+	}
+	out := make([]byte, 0, cgaSize)
+	for pos := spiLen; pos < len(tail); pos += 2 {
+		val := tail[pos]
+		rep := int(tail[pos+1]) + 1
+		if len(out)+rep > cgaSize {
+			return nil, false
+		}
+		for range rep {
+			out = append(out, val)
+		}
+	}
+	if len(out) < spiMin {
+		return nil, false
+	}
+	if len(out) < cgaSize {
+		out = append(out, make([]byte, cgaSize-len(out))...)
+	}
+	return out, true
+}
+
+func (d *decoder) decodeBSave() ([]byte, bool) {
+	if len(d.data) < bsaveLen+cgaSize || d.data[0] != bsaveMagic {
+		return nil, false
+	}
+	seg := binary.LittleEndian.Uint16(d.data[1:3])
+	payloadLen := int(binary.LittleEndian.Uint16(d.data[5:7]))
+	if seg != bsaveSegm || payloadLen != cgaSize {
+		return nil, false
+	}
+	out := make([]byte, cgaSize)
+	copy(out, d.data[bsaveLen:bsaveLen+cgaSize])
+	return out, true
+}
+
+func (d *decoder) decodeLinear() ([]byte, bool) {
+	if len(d.data) < linearLen+linearSize {
+		return nil, false
+	}
+	bpp := binary.LittleEndian.Uint16(d.data[0:2])
+	w := binary.LittleEndian.Uint16(d.data[2:4])
+	h := binary.LittleEndian.Uint16(d.data[4:6])
+	if bpp != linearBPP || w != Width || h != Height {
+		return nil, false
+	}
+	linear := d.data[linearLen : linearLen+linearSize]
+	out := make([]byte, cgaSize)
+	const banks = 2
+	for y := range Height {
+		srcRow := Height - 1 - y
+		dstOff := (y / banks) * rows
+		if y%banks == 1 {
+			dstOff += bankSize
+		}
+		copy(out[dstOff:dstOff+rows], linear[srcRow*rows:(srcRow+1)*rows])
+	}
+	return out, true
+}
+
+func (d *decoder) decodeVRAM() ([]byte, bool) {
+	if len(d.data) != cgaSize {
+		return nil, false
+	}
+	out := make([]byte, cgaSize)
+	copy(out, d.data)
+	return out, true
+}
