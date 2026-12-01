@@ -2,9 +2,7 @@ package testutil
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
-	"image"
 	"io"
 	"os"
 	"path/filepath"
@@ -20,32 +18,6 @@ func TestData(tb testing.TB, name string) string {
 		return dir
 	}
 	return filepath.Join(dir, name)
-}
-
-// BMP24 writes img as an uncompressed bottom-up 24-bit BMP.
-func BMP24(tb testing.TB, img image.Image, ppm uint32) []byte {
-	tb.Helper()
-
-	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
-	rowSize := (w*3 + 3) &^ 3
-	const hdr = 54
-	var buf bytes.Buffer
-	buf.WriteString("BM")
-	le := binary.LittleEndian
-	_ = binary.Write(&buf, le, []uint32{uint32(hdr + rowSize*h), 0, hdr, 40, uint32(w), uint32(h)})
-	_ = binary.Write(&buf, le, []uint16{1, 24})
-	_ = binary.Write(&buf, le, []uint32{0, uint32(rowSize * h), ppm, ppm, 0, 0})
-	row := make([]byte, rowSize)
-	for y := b.Max.Y - 1; y >= b.Min.Y; y-- {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			r, g, bl, _ := img.At(x, y).RGBA()
-			i := (x - b.Min.X) * 3
-			row[i], row[i+1], row[i+2] = byte(bl>>8), byte(g>>8), byte(r>>8)
-		}
-		buf.Write(row)
-	}
-	return buf.Bytes()
 }
 
 // Dupe returns true when the content of path1 matches path2.

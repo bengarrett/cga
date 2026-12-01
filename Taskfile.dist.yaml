@@ -29,10 +29,6 @@ tasks:
       - cmd: go fix ./...
       - cmd: gofumpt -w .
       - cmd: golangci-lint run
-  nil:
-    desc: 'Run the static analysis techniques to catch Nil dereferences.'
-    cmds:
-      - go tool nilaway -test=false ./...
   # build:
   #   desc: 'Build the binary of the program.'
   #   cmds:

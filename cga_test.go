@@ -2,22 +2,30 @@ package cga_test
 
 import (
 	"image"
-	"image/color"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/bengarrett/cga"
 	"github.com/bengarrett/cga/testutil"
+	"golang.org/x/image/bmp"
 )
 
-// native samples the nearest-neighbor scaled image back down to CGA's native 320x200.
-type native struct{ image.Image }
+// native downsamples a nearest-neighbor scaled paletted image back to CGA's native 320x200.
+func native(t *testing.T, img image.Image) *image.Paletted {
+	t.Helper()
 
-func (n native) Bounds() image.Rectangle { return image.Rect(0, 0, cga.Width, cga.Height) }
-
-func (n native) At(x, y int) color.Color {
-	return n.Image.At(x*cga.Scale, y*cga.Scale)
+	src, ok := img.(*image.Paletted)
+	if !ok {
+		t.Fatalf("expected *image.Paletted, got %T", img)
+	}
+	dst := image.NewPaletted(image.Rect(0, 0, cga.Width, cga.Height), src.Palette)
+	for y := range cga.Height {
+		for x := range cga.Width {
+			dst.SetColorIndex(x, y, src.ColorIndexAt(x*cga.Scale, y*cga.Scale))
+		}
+	}
+	return dst
 }
 
 func TestDecode(t *testing.T) {
@@ -25,10 +33,10 @@ func TestDecode(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		ppm  uint32 // pixels per metre stored in the reference BMP header
 	}{
-		{"METRO.COM", 2835},
-		{"OPEN", 0},
+		{"COM"},
+		{"VRAM"},
+		{"SPI"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -48,9 +56,19 @@ func TestDecode(t *testing.T) {
 			}
 
 			got := filepath.Join(t.TempDir(), tc.name+".bmp")
-			if err := os.WriteFile(got, testutil.BMP24(t, native{img}, tc.ppm), 0o600); err != nil {
-				t.Fatal(err)
+
+			wf, err := os.OpenFile(filepath.Clean(got), os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
+			if err != nil {
+				t.Fatalf("open file: %v", err)
 			}
+			if err := bmp.Encode(wf, native(t, img)); err != nil {
+				_ = wf.Close()
+				t.Fatalf("encode bmp: %v", err)
+			}
+			if err := wf.Close(); err != nil {
+				t.Fatalf("close file: %v", err)
+			}
+
 			if !testutil.Dupe(t, got, testutil.TestData(t, tc.name+".bmp")) {
 				t.Errorf("%s output differs from %s.bmp", tc.name, tc.name)
 			}

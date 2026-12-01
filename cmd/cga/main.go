@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image/color"
 	"io"
 	"os"
 	"path/filepath"
@@ -26,6 +27,7 @@ const (
 var (
 	errOutput  = errors.New("output file already exists")
 	errNoInput = errors.New("no input file specified")
+	errPalette = errors.New("unknown palette")
 )
 
 //nolint:gochecknoglobals
@@ -35,11 +37,12 @@ var (
 )
 
 type flags struct {
-	output string
-	scale  int
-	noOW   bool
-	quiet  bool
-	ver    bool
+	output  string
+	palette string
+	scale   int
+	noOW    bool
+	quiet   bool
+	ver     bool
 }
 
 func main() {
@@ -182,6 +185,10 @@ func setupFlags(fs *flag.FlagSet, fl *flags) {
 		"Destination BMP filename (defaults to <input>.bmp)")
 	fs.StringVar(&fl.output, "output", "",
 		"Destination BMP filename (defaults to <input>.bmp)")
+	fs.StringVar(&fl.palette, "p", "cyan",
+		"Color palette: cyan, green, red (default \"cyan\")")
+	fs.StringVar(&fl.palette, "palette", "cyan",
+		"Color palette: cyan, green, red (default \"cyan\")")
 	fs.IntVar(&fl.scale, "s", scale,
 		"Scale output image by x amount (defaults to 4)")
 	fs.IntVar(&fl.scale, "scale", scale,
@@ -194,6 +201,19 @@ func setupFlags(fs *flag.FlagSet, fl *flags) {
 		"Display version")
 	fs.BoolVar(&fl.ver, "version", false,
 		"Display version")
+}
+
+func parsePalette(name string) (color.Palette, error) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "", "cyan":
+		return cga.PaletteCyan, nil
+	case "green":
+		return cga.PaletteGreen, nil
+	case "red":
+		return cga.PaletteRed, nil
+	default:
+		return nil, fmt.Errorf("%w %q (expected cyan, green, or red)", errPalette, name)
+	}
 }
 
 func determine(input, flagOut string, arg ...string) string {
@@ -214,6 +234,11 @@ func determine(input, flagOut string, arg ...string) string {
 }
 
 func execute(w io.Writer, input, output string, fl *flags) (err error) {
+	pal, pErr := parsePalette(fl.palette)
+	if pErr != nil {
+		return pErr
+	}
+
 	if fl.noOW {
 		_, err := os.Open(filepath.Clean(output))
 		if err == nil || !errors.Is(err, os.ErrNotExist) {
@@ -234,7 +259,7 @@ func execute(w io.Writer, input, output string, fl *flags) (err error) {
 
 	start := time.Now()
 	cfg := cga.CGA{
-		Palette: cga.PaletteCyan,
+		Palette: pal,
 		Scale:   fl.scale,
 	}
 	img, dErr := cfg.Decode(f)
@@ -261,12 +286,6 @@ func execute(w io.Writer, input, output string, fl *flags) (err error) {
 	}
 
 	elapsed := time.Since(start)
-
-	// const filePerm = 0o600
-	// err = os.WriteFile(filepath.Clean(output), buf.Bytes(), filePerm)
-	// if err != nil {
-	// 	return fmt.Errorf("write output: %w", err)
-	// }
 
 	reportFinished(w, output, elapsed)
 
