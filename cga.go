@@ -1,5 +1,5 @@
 //nolint:nonamedreturns
-package main
+package cga
 
 import (
 	"bytes"
@@ -83,11 +83,18 @@ var (
 	PaletteRedLow = color.Palette{cgaBlack, cgaCyan, cgaRed, cgaLightGray}
 )
 
-// Decode reads an image from r and returns it as an image.Image.
-// Limitation: The file must be ....
-func Decode(r io.Reader) (img image.Image, err error) {
+type CGA struct {
+	Palette color.Palette
+	Scale   int
+}
+
+func (c CGA) Decode(r io.Reader) (img image.Image, err error) {
 	const format = "cga decode reader: %w"
-	var d decoder
+	d := decoder{
+		data:  nil,
+		p:     c.Palette,
+		scale: c.Scale,
+	}
 	d.data, err = io.ReadAll(r)
 	if err != nil {
 		return img, fmt.Errorf(format, err)
@@ -100,6 +107,16 @@ func Decode(r io.Reader) (img image.Image, err error) {
 
 	pal := d.paletted(out)
 	return pal, nil
+}
+
+// Decode reads an image from r and returns it as an image.Image.
+// Limitation: The file must be ....
+func Decode(r io.Reader) (img image.Image, err error) {
+	c := CGA{
+		Palette: PaletteCyan,
+		Scale:   Scale,
+	}
+	return c.Decode(r)
 }
 
 func (d *decoder) paletted(data []byte) *image.Paletted {

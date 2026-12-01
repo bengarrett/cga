@@ -4,6 +4,8 @@ go 1.27.4
 
 tool go.uber.org/nilaway/cmd/nilaway
 
+require golang.org/x/image v0.48.0
+
 require (
 	github.com/klauspost/compress v1.20.0 // indirect
 	go.uber.org/nilaway v0.0.0-20261130180843-dae38444ff72 // indirect

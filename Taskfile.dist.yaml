@@ -10,12 +10,12 @@ tasks:
     cmds:
       - task --list-all
     silent: true
-  release:
-    desc: 'GoReleaser'
-    cmds:
-      - cmd: goreleaser release --snapshot --clean
+  # release:
+  #   desc: 'GoReleaser'
+  #   cmds:
+  #     - cmd: goreleaser release --snapshot --clean
   doc:
-    desc: 'Generate and browse the application module documentation.'
+    desc: 'Browse the module documentation.'
     cmds:
       - cmd: pkgsite -http localhost:8090
     silent: true
@@ -26,45 +26,35 @@ tasks:
     cmds:
       - cmd: clear
         platforms: [linux, darwin, freebsd]
-      - cmd: gci write ./..
-        platforms: [linux]
       - cmd: go fix ./...
       - cmd: gofumpt -w .
-      - cmd: golangci-lint run
-  linter:
-    silent: false
-    desc: Lints the source code.
-    ignore_error: true
-    cmds:
-      - cmd: clear
-        platforms: [linux, darwin, freebsd]
       - cmd: golangci-lint run
   nil:
     desc: 'Run the static analysis techniques to catch Nil dereferences.'
     cmds:
       - go tool nilaway -test=false ./...
-  build:
-    desc: 'Build the binary of the program.'
-    cmds:
-      - cmd: echo "Building..."
-      - cmd: go build -o {{.BINNAME}} -v main.go
-        platforms: [linux, darwin, freebsd]
-      - cmd: go build -o {{.BINNAME}}.exe -v main.go
-        platforms: [windows]
-      - cmd: echo "Done!"
-  buildr:
-    desc: 'Build the binary of the program with race detection.'
-    cmds:
-      - cmd: echo "Building with race conditions..."
-      - cmd: go build -o {{.BINNAME}} -race -v main.go
-        platforms: [linux, darwin, freebsd]
-      - cmd: go build -o {{.BINNAME}}.exe -race -v main.go
-        platforms: [windows]
-      - cmd: ./{{.BINNAME}} --version
-        platforms: [linux, darwin]
-      - cmd: ./{{.BINNAME}}.exe --version
-        platforms: [windows]
-      - cmd: echo "Done!"
+  # build:
+  #   desc: 'Build the binary of the program.'
+  #   cmds:
+  #     - cmd: echo "Building..."
+  #     - cmd: go build -o {{.BINNAME}} -v main.go
+  #       platforms: [linux, darwin, freebsd]
+  #     - cmd: go build -o {{.BINNAME}}.exe -v main.go
+  #       platforms: [windows]
+  #     - cmd: echo "Done!"
+  # buildr:
+  #   desc: 'Build the binary of the program with race detection.'
+  #   cmds:
+  #     - cmd: echo "Building with race conditions..."
+  #     - cmd: go build -o {{.BINNAME}} -race -v main.go
+  #       platforms: [linux, darwin, freebsd]
+  #     - cmd: go build -o {{.BINNAME}}.exe -race -v main.go
+  #       platforms: [windows]
+  #     - cmd: ./{{.BINNAME}} --version
+  #       platforms: [linux, darwin]
+  #     - cmd: ./{{.BINNAME}}.exe --version
+  #       platforms: [windows]
+  #     - cmd: echo "Done!"
   test:
     desc: 'Run the test suite.'
     cmds:
@@ -73,23 +63,12 @@ tasks:
     desc: 'Run the verbose test suite with the slower race detection.'
     cmds:
       - go test -count=1 -race ./...
-  test-coverage:
+  testc:
     desc: 'Run test suite with coverage analysis and generate HTML report.'
     cmds:
-      - go test -count=1 -coverprofile=coverage.out ./...
-      - go tool cover -html=coverage.out -o coverage.html
-  test-coverage-detailed:
-    desc: 'Run detailed test coverage analysis with function-level breakdown.'
-    cmds:
-      - go test -count=1 -coverprofile=coverage.out -covermode=count ./...
-      - go tool cover -func=coverage.out
-      - go tool cover -html=coverage.out -o coverage.html
-  test-coverage-packages:
-    desc: 'Run test coverage analysis showing coverage by package.'
-    cmds:
-      - go test -count=1 -cover ./...
-  coverage-clean:
-    desc: 'Clean up coverage analysis files.'
+      - go test -coverprofile=coverage.out ./... && go tool cover -html=coverage.out
+  test-clean:
+    desc: 'Remove any loose coverage analysis files.'
     cmds:
       - rm -f coverage.out coverage.html
   pkg-patch:
