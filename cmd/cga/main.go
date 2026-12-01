@@ -183,9 +183,9 @@ func vcsTime() string {
 func setupFlags(fs *flag.FlagSet, fl *flags) {
 	const scale = 4
 	fs.StringVar(&fl.output, "o", "",
-		"Destination BMP filename (defaults to <input>.bmp)")
+		"Destination PNG or BMP filename (defaults to <input>.png)")
 	fs.StringVar(&fl.output, "output", "",
-		"Destination BMP filename (defaults to <input>.bmp)")
+		"Destination PNG or BMP filename (defaults to <input>.png)")
 	fs.StringVar(&fl.palette, "p", "cyan",
 		"Color palette: cyan, green, red (default \"cyan\")")
 	fs.StringVar(&fl.palette, "palette", "cyan",
@@ -228,10 +228,10 @@ func determine(input, flagOut string, arg ...string) string {
 
 	ext := filepath.Ext(input)
 	if ext != "" {
-		return strings.TrimSuffix(input, ext) + ".bmp"
+		return strings.TrimSuffix(input, ext) + ".png"
 	}
 
-	return input + ".bmp"
+	return input + ".png"
 }
 
 func execute(w io.Writer, input, output string, fl *flags) (err error) {
@@ -281,13 +281,13 @@ func execute(w io.Writer, input, output string, fl *flags) (err error) {
 		}
 	}()
 
-	if strings.EqualFold(filepath.Ext(output), ".png") {
-		if pErr := png.Encode(wf, img); pErr != nil {
-			return fmt.Errorf("png encode: %w", pErr)
-		}
-	} else {
+	if strings.EqualFold(filepath.Ext(output), ".bmp") {
 		if bErr := bmp.Encode(wf, img); bErr != nil {
 			return fmt.Errorf("bmp encode: %w", bErr)
+		}
+	} else {
+		if pErr := png.Encode(wf, img); pErr != nil {
+			return fmt.Errorf("png encode: %w", pErr)
 		}
 	}
 
@@ -328,10 +328,10 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "cga: Converts xxxx BMP images.")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Usage:")
-	fmt.Fprintln(w, "  cga [flags] <input.dat> [output.bmp]")
+	fmt.Fprintln(w, "  cga [flags] <input.dat> [output.png]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
-	fmt.Fprintln(w, "  -o, -output <file>   Destination BMP or PNG filename (default \"<input>.bmp\")")
+	fmt.Fprintln(w, "  -o, -output <file>   Destination PNG or BMP filename (default \"<input>.png\")")
 	fmt.Fprintln(w, "  -p, -palette <name>  Color palette: cyan, green, red (default \"cyan\")")
 	fmt.Fprintln(w, "  -n, -no-overwrite    No overwriting existing outputs, instead abort")
 	fmt.Fprintln(w, "  -q, -quiet           Silence output except for errors")
