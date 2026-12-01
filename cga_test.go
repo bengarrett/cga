@@ -3,8 +3,10 @@ package cga_test
 import (
 	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/bengarrett/cga"
@@ -43,6 +45,7 @@ func TestDecode(t *testing.T) {
 		{"VRAM", "VRAM", "VRAM.bmp", nil, 0},
 		{"SPI", "SPI", "SPI.bmp", nil, 0},
 		{"VRAM.2x.cyan", "VRAM", "VRAM.2x.cyan", cga.PaletteCyan, 2},
+		{"VRAM.2x.cyan.png", "VRAM", "VRAM.2x.cyan.png", cga.PaletteCyan, 2},
 		{"VRAM.green", "VRAM", "VRAM.green", cga.PaletteGreen, 1},
 		{"VRAM.red", "VRAM", "VRAM.red", cga.PaletteRed, 1},
 	} {
@@ -82,7 +85,12 @@ func TestDecode(t *testing.T) {
 			if err != nil {
 				t.Fatalf("open file: %v", err)
 			}
-			if err := bmp.Encode(wf, img); err != nil {
+			if strings.EqualFold(filepath.Ext(tc.want), ".png") {
+				if err := png.Encode(wf, img); err != nil {
+					_ = wf.Close()
+					t.Fatalf("encode png: %v", err)
+				}
+			} else if err := bmp.Encode(wf, img); err != nil {
 				_ = wf.Close()
 				t.Fatalf("encode bmp: %v", err)
 			}

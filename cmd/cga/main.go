@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"image/color"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -269,7 +270,7 @@ func execute(w io.Writer, input, output string, fl *flags) (err error) {
 
 	const perm = 0o600
 	wf, wErr := os.OpenFile(filepath.Clean(output),
-		os.O_RDWR|os.O_CREATE, perm)
+		os.O_RDWR|os.O_CREATE|os.O_TRUNC, perm)
 	if wErr != nil {
 		return fmt.Errorf("open output: %w", wErr)
 	}
@@ -280,9 +281,14 @@ func execute(w io.Writer, input, output string, fl *flags) (err error) {
 		}
 	}()
 
-	bErr := bmp.Encode(wf, img)
-	if bErr != nil {
-		return fmt.Errorf("bmp encode: %w", bErr)
+	if strings.EqualFold(filepath.Ext(output), ".png") {
+		if pErr := png.Encode(wf, img); pErr != nil {
+			return fmt.Errorf("png encode: %w", pErr)
+		}
+	} else {
+		if bErr := bmp.Encode(wf, img); bErr != nil {
+			return fmt.Errorf("bmp encode: %w", bErr)
+		}
 	}
 
 	elapsed := time.Since(start)
@@ -325,7 +331,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  cga [flags] <input.dat> [output.bmp]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
-	fmt.Fprintln(w, "  -o, -output <file>   Destination BMP filename (default \"<input>.bmp\")")
+	fmt.Fprintln(w, "  -o, -output <file>   Destination BMP or PNG filename (default \"<input>.bmp\")")
 	fmt.Fprintln(w, "  -p, -palette <name>  Color palette: cyan, green, red (default \"cyan\")")
 	fmt.Fprintln(w, "  -n, -no-overwrite    No overwriting existing outputs, instead abort")
 	fmt.Fprintln(w, "  -q, -quiet           Silence output except for errors")
@@ -336,6 +342,6 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Examples:")
 	fmt.Fprintln(w, "  cga game.dat")
-	fmt.Fprintln(w, "  cga game.dat output.bmp")
-	fmt.Fprintln(w, "  cga -scale 1 game.data output.bmp")
+	fmt.Fprintln(w, "  cga game.dat output.png")
+	fmt.Fprintln(w, "  cga -scale 1 game.dat output.bmp")
 }
