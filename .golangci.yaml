@@ -22,11 +22,13 @@ linters:
       - std-error-handling
     rules:
       - linters:
+          - cyclop
           - exhaustive
-          - exhaustruct_v5
+          - funlen
           - gochecknoinits
           - gocognit
           - goconst
+          - lll
           - wrapcheck
         path: _test.go
     paths:

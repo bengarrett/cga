@@ -1,9 +1,11 @@
 package cga_test
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +33,39 @@ func native(t *testing.T, img image.Image) *image.Paletted {
 	return dst
 }
 
+func readInput(t *testing.T, name string, wrap func(testing.TB, []byte) []byte) io.Reader {
+	t.Helper()
+
+	raw, err := os.ReadFile(testutil.TestData(t, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wrap != nil {
+		raw = wrap(t, raw)
+	}
+	return bytes.NewReader(raw)
+}
+
+func writeImage(t *testing.T, path string, img image.Image) {
+	t.Helper()
+
+	wf, err := os.OpenFile(filepath.Clean(path), os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		t.Fatalf("open file: %v", err)
+	}
+	encode := bmp.Encode
+	if strings.EqualFold(filepath.Ext(path), ".png") {
+		encode = png.Encode
+	}
+	if err := encode(wf, img); err != nil {
+		_ = wf.Close()
+		t.Fatalf("encode %s: %v", filepath.Ext(path), err)
+	}
+	if err := wf.Close(); err != nil {
+		t.Fatalf("close file: %v", err)
+	}
+}
+
 func TestDecode(t *testing.T) {
 	t.Parallel()
 
@@ -40,63 +75,46 @@ func TestDecode(t *testing.T) {
 		want    string
 		palette color.Palette
 		scale   int
+		wrap    func(testing.TB, []byte) []byte
 	}{
-		{"COM", "COM", "COM.bmp", nil, 0},
-		{"VRAM", "VRAM", "VRAM.bmp", nil, 0},
-		{"SPI", "SPI", "SPI.bmp", nil, 0},
-		{"VRAM.2x.cyan", "VRAM", "VRAM.2x.cyan", cga.PaletteCyan, 2},
-		{"VRAM.2x.cyan.png", "VRAM", "VRAM.2x.cyan.png", cga.PaletteCyan, 2},
-		{"VRAM.green", "VRAM", "VRAM.green", cga.PaletteGreen, 1},
-		{"VRAM.red", "VRAM", "VRAM.red", cga.PaletteRed, 1},
+		{"COM", "COM", "COM.bmp", nil, 0, nil},
+		{"VRAM", "VRAM", "VRAM.bmp", nil, 0, nil},
+		{"SPI", "SPI", "SPI.bmp", nil, 0, nil},
+		{"BSAVE.16384", "VRAM", "VRAM.bmp", nil, 0, func(tb testing.TB, b []byte) []byte { tb.Helper(); return testutil.BSave(tb, b, 16384) }},
+		{"BSAVE.16192", "VRAM", "VRAM.bmp", nil, 0, func(tb testing.TB, b []byte) []byte { tb.Helper(); return testutil.BSave(tb, b, 16192) }},
+		{"Linear", "VRAM", "VRAM.bmp", nil, 0, testutil.Linear},
+		{"VRAM.2x.cyan", "VRAM", "VRAM.2x.cyan", cga.PaletteCyan, 2, nil},
+		{"VRAM.2x.cyan.png", "VRAM", "VRAM.2x.cyan.png", cga.PaletteCyan, 2, nil},
+		{"VRAM.green", "VRAM", "VRAM.green", cga.PaletteGreen, 1, nil},
+		{"VRAM.red", "VRAM", "VRAM.red", cga.PaletteRed, 1, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			f, err := os.Open(testutil.TestData(t, tc.input))
+			r := readInput(t, tc.input, tc.wrap)
+			var (
+				img image.Image
+				err error
+			)
+			wantScale := tc.scale
+			if tc.scale == 0 {
+				wantScale = cga.Scale
+				img, err = cga.Decode(r)
+			} else {
+				img, err = cga.CGA{Palette: tc.palette, Scale: tc.scale}.Decode(r)
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer f.Close()
-
-			var img image.Image
+			if b := img.Bounds(); b.Dx() != cga.Width*wantScale || b.Dy() != cga.Height*wantScale {
+				t.Fatalf("unexpected size %v", b)
+			}
 			if tc.scale == 0 {
-				img, err = cga.Decode(f)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if b := img.Bounds(); b.Dx() != cga.Width*cga.Scale || b.Dy() != cga.Height*cga.Scale {
-					t.Fatalf("unexpected size %v", b)
-				}
 				img = native(t, img)
-			} else {
-				cfg := cga.CGA{Palette: tc.palette, Scale: tc.scale}
-				img, err = cfg.Decode(f)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if b := img.Bounds(); b.Dx() != cga.Width*tc.scale || b.Dy() != cga.Height*tc.scale {
-					t.Fatalf("unexpected size %v", b)
-				}
 			}
 
 			got := filepath.Join(t.TempDir(), tc.want)
-
-			wf, err := os.OpenFile(filepath.Clean(got), os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
-			if err != nil {
-				t.Fatalf("open file: %v", err)
-			}
-			if strings.EqualFold(filepath.Ext(tc.want), ".png") {
-				if err := png.Encode(wf, img); err != nil {
-					_ = wf.Close()
-					t.Fatalf("encode png: %v", err)
-				}
-			} else if err := bmp.Encode(wf, img); err != nil {
-				_ = wf.Close()
-				t.Fatalf("encode bmp: %v", err)
-			}
-			if err := wf.Close(); err != nil {
-				t.Fatalf("close file: %v", err)
-			}
+			writeImage(t, got, img)
 
 			if !testutil.Dupe(t, got, testutil.TestData(t, tc.want)) {
 				t.Errorf("%s output differs from %s", tc.name, tc.want)

@@ -2,8 +2,7 @@ package testutil
 
 import (
 	"bytes"
-	"errors"
-	"io"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"testing"
@@ -24,58 +23,63 @@ func TestData(tb testing.TB, name string) string {
 func Dupe(tb testing.TB, path1, path2 string) bool {
 	tb.Helper()
 
-	f1, err := os.Open(path1)
+	b1, err := os.ReadFile(path1)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	defer f1.Close()
-
-	f2, err := os.Open(path2)
+	b2, err := os.ReadFile(path2)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	defer f2.Close()
+	return bytes.Equal(b1, b2)
+}
 
-	// 1. Quick check: compare file sizes
-	info1, err := f1.Stat()
-	if err != nil {
-		tb.Fatal(err)
+// BSave wraps raw CGA VRAM bytes in a 7-byte BASIC BSAVE header targeting 0xB800.
+func BSave(tb testing.TB, vram []byte, payloadLen uint16) []byte {
+	tb.Helper()
+
+	if int(payloadLen) > len(vram) {
+		tb.Fatalf("invalid BSAVE payload length %d for %d-byte VRAM", payloadLen, len(vram))
 	}
-	info2, err := f2.Stat()
-	if err != nil {
-		tb.Fatal(err)
+	const hdrLen = 7
+	const segment = 0xB800
+	out := make([]byte, hdrLen+int(payloadLen))
+	out[0] = 0xFD
+	binary.LittleEndian.PutUint16(out[1:3], segment)
+	binary.LittleEndian.PutUint16(out[3:5], 0)
+	binary.LittleEndian.PutUint16(out[5:7], payloadLen)
+	copy(out[hdrLen:], vram[:payloadLen])
+	return out
+}
+
+// Linear converts raw interleaved 320x200 CGA VRAM into a 6-byte header
+// followed by 16,000 bytes of bottom-up, non-interleaved pixel data.
+func Linear(tb testing.TB, vram []byte) []byte {
+	tb.Helper()
+
+	const (
+		width    = 320
+		height   = 200
+		bpp      = 2
+		rows     = 80
+		bankSize = 8192
+		banks    = 2
+		hdrLen   = 6
+	)
+	if len(vram) < bankSize+(height/banks)*rows {
+		tb.Fatalf("VRAM too short: %d bytes", len(vram))
 	}
-	if info1.Size() != info2.Size() {
-		return false
+	out := make([]byte, hdrLen+height*rows)
+	binary.LittleEndian.PutUint16(out[0:2], bpp)
+	binary.LittleEndian.PutUint16(out[2:4], width)
+	binary.LittleEndian.PutUint16(out[4:6], height)
+	for y := range height {
+		srcOff := (y / banks) * rows
+		if y%banks == 1 {
+			srcOff += bankSize
+		}
+		dstRow := height - 1 - y
+		copy(out[hdrLen+dstRow*rows:hdrLen+(dstRow+1)*rows], vram[srcOff:srcOff+rows])
 	}
-
-	// 2. Stream content chunk by chunk (32KB buffer)
-	const chunkSize = 32 * 1024
-	buf1 := make([]byte, chunkSize)
-	buf2 := make([]byte, chunkSize)
-
-	for {
-		n1, err1 := io.ReadFull(f1, buf1)
-		n2, err2 := io.ReadFull(f2, buf2)
-
-		// Compare the bytes read in this chunk
-		if !bytes.Equal(buf1[:n1], buf2[:n2]) {
-			return false
-		}
-
-		// Handle EOF or unexpected errors
-		done1 := errors.Is(err1, io.EOF) || errors.Is(err1, io.ErrUnexpectedEOF)
-		done2 := errors.Is(err2, io.EOF) || errors.Is(err2, io.ErrUnexpectedEOF)
-		if err1 != nil && !done1 {
-			tb.Fatal(err1)
-		}
-		if err2 != nil && !done2 {
-			tb.Fatal(err2)
-		}
-		if done1 || done2 {
-			break
-		}
-	}
-
-	return true
+	return out
 }

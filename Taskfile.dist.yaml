@@ -10,10 +10,6 @@ tasks:
     cmds:
       - task --list-all
     silent: true
-  # release:
-  #   desc: 'GoReleaser'
-  #   cmds:
-  #     - cmd: goreleaser release --snapshot --clean
   doc:
     desc: 'Browse the module documentation.'
     cmds:
@@ -29,28 +25,6 @@ tasks:
       - cmd: go fix ./...
       - cmd: gofumpt -w .
       - cmd: golangci-lint run
-  # build:
-  #   desc: 'Build the binary of the program.'
-  #   cmds:
-  #     - cmd: echo "Building..."
-  #     - cmd: go build -o {{.BINNAME}} -v main.go
-  #       platforms: [linux, darwin, freebsd]
-  #     - cmd: go build -o {{.BINNAME}}.exe -v main.go
-  #       platforms: [windows]
-  #     - cmd: echo "Done!"
-  # buildr:
-  #   desc: 'Build the binary of the program with race detection.'
-  #   cmds:
-  #     - cmd: echo "Building with race conditions..."
-  #     - cmd: go build -o {{.BINNAME}} -race -v main.go
-  #       platforms: [linux, darwin, freebsd]
-  #     - cmd: go build -o {{.BINNAME}}.exe -race -v main.go
-  #       platforms: [windows]
-  #     - cmd: ./{{.BINNAME}} --version
-  #       platforms: [linux, darwin]
-  #     - cmd: ./{{.BINNAME}}.exe --version
-  #       platforms: [windows]
-  #     - cmd: echo "Done!"
   test:
     desc: 'Run the test suite.'
     cmds:
@@ -58,7 +32,7 @@ tasks:
   testr:
     desc: 'Run the verbose test suite with the slower race detection.'
     cmds:
-      - go test -count=1 -race ./...
+      - go test -v -count=1 -race ./...
   testc:
     desc: 'Run test suite with coverage analysis and generate HTML report.'
     cmds:
@@ -69,14 +43,13 @@ tasks:
       - rm -f coverage.out coverage.html
   pkg-patch:
     silent: false
-    desc: Update and apply patches to the web server dependencies.
+    desc: Update and apply patches to the module dependencies.
     cmds:
-      - cmd: go get -u=patch -x
+      - cmd: go get -u=patch -x ./...
       - cmd: go mod verify
   pkg-update:
     silent: false
-    desc: Update the web server dependencies.
+    desc: Update the module dependencies.
     cmds:
-      - cmd: go get -u -x
-      - cmd: go get go.uber.org/nilaway/cmd/nilaway@latest
+      - cmd: go get -u -x ./...
       - cmd: go mod verify

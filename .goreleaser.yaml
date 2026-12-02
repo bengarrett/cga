@@ -3,7 +3,6 @@
 # .goreleaser.yml
 #
 version: 2
-# Whether to enable the size reporting or not.
 report_sizes: true
 project_name: cga
 dist: './.dist' # make dist into hidden directory, avoiding cluttering the project root
@@ -12,6 +11,7 @@ before:
     - go mod tidy
 builds:
   - id: cga
+    main: ./cmd/cga
     binary: cga
     env:
       - CGO_ENABLED=0
@@ -24,27 +24,13 @@ builds:
 archives:
   - id: cga
     name_template: >-
-      retrotxt_ {{- if eq .Os "darwin" }} {{- if .Arm64 }}apple_silicon{{ else }}apple_intel_cpu{{ end }} {{- else }}{{ .Os }}{{ end -}}
+      cga_ {{- if eq .Os "darwin" }} {{- if .Arm64 }}apple_silicon{{ else }}apple_intel_cpu{{ end }} {{- else }}{{ .Os }}{{ end -}}
     files:
       - none*
     formats: ['gz']
     format_overrides:
       - goos: windows
         formats: ['zip']
-nfpms:
-  - id: Linux
-    package_name: 'cga'
-    file_name_template: 'cga'
-    vendor: Ben Garrett.
-    homepage: https://github.com/bengarrett/cga
-    maintainer: Ben Garrett <code.by.ben@gmail.com>
-    description: Read legacy code page encoded textfiles in a modern Unicode terminal.
-    license: MIT
-    formats:
-      - apk
-      - deb
-      - rpm
-      - archlinux
 changelog:
   sort: asc
   filters:

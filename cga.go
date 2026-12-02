@@ -1,4 +1,5 @@
-//nolint:nonamedreturns
+// Package cga decodes 320x200 4-color IBM CGA graphics (raw VRAM, BSAVE,
+// linear, SPI, and self-displaying DOS .COM viewers) into Go image.Image values.
 package cga
 
 import (
@@ -83,35 +84,38 @@ var (
 	PaletteRedLow = color.Palette{cgaBlack, cgaCyan, cgaRed, cgaLightGray}
 )
 
+// CGA configures how a 320x200 4-color CGA screen is decoded.
 type CGA struct {
+	// Palette selects the 4-color CGA palette (defaults to PaletteCyan).
 	Palette color.Palette
-	Scale   int
+	// Scale sets the integer nearest-neighbor multiplier from 1 to 4 (defaults to 4).
+	Scale int
 }
 
-func (c CGA) Decode(r io.Reader) (img image.Image, err error) {
+// Decode reads a binary CGA image from r and returns it as an *image.Paletted.
+func (c CGA) Decode(r io.Reader) (image.Image, error) {
 	const format = "cga decode reader: %w"
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, fmt.Errorf(format, err)
+	}
 	d := decoder{
-		data:  nil,
+		data:  data,
 		p:     c.Palette,
 		scale: c.Scale,
-	}
-	d.data, err = io.ReadAll(r)
-	if err != nil {
-		return img, fmt.Errorf(format, err)
 	}
 
 	out := d.decode()
 	if len(out) < 1 {
-		return img, ErrUnsupported
+		return nil, ErrUnsupported
 	}
 
-	pal := d.paletted(out)
-	return pal, nil
+	return d.paletted(out), nil
 }
 
-// Decode reads an binary CGA image from r and returns it as an image.Image.
+// Decode reads a binary CGA image from r and returns it as an image.Image.
 // It uses the default cyan palette and scales the graphics by x4 to create a 1280x800 pixel image.
-func Decode(r io.Reader) (img image.Image, err error) {
+func Decode(r io.Reader) (image.Image, error) {
 	c := CGA{
 		Palette: PaletteCyan,
 		Scale:   Scale,
@@ -120,7 +124,8 @@ func Decode(r io.Reader) (img image.Image, err error) {
 }
 
 func (d *decoder) paletted(data []byte) *image.Paletted {
-	if len(d.p) == 0 {
+	const minColors = 4
+	if len(d.p) < minColors {
 		d.p = PaletteCyan
 	}
 	if d.scale < 1 || d.scale > Scale {
@@ -250,16 +255,18 @@ func decodeSPI(tail []byte) ([]byte, bool) {
 }
 
 func (d *decoder) decodeBSave() ([]byte, bool) {
-	if len(d.data) < bsaveLen+cgaSize || d.data[0] != bsaveMagic {
+	const pair = 2
+	const bsaveMin = bankSize + (Height/pair)*rows // 16192 bytes (bank 0 + active bank 1)
+	if len(d.data) < bsaveLen+bsaveMin || d.data[0] != bsaveMagic {
 		return nil, false
 	}
 	seg := binary.LittleEndian.Uint16(d.data[1:3])
 	payloadLen := int(binary.LittleEndian.Uint16(d.data[5:7]))
-	if seg != bsaveSegm || payloadLen != cgaSize {
+	if seg != bsaveSegm || payloadLen < bsaveMin || payloadLen > cgaSize || len(d.data) < bsaveLen+payloadLen {
 		return nil, false
 	}
 	out := make([]byte, cgaSize)
-	copy(out, d.data[bsaveLen:bsaveLen+cgaSize])
+	copy(out, d.data[bsaveLen:bsaveLen+payloadLen])
 	return out, true
 }
 

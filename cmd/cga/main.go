@@ -194,6 +194,10 @@ func setupFlags(fs *flag.FlagSet, fl *flags) {
 		"Scale output image by x amount (defaults to 4)")
 	fs.IntVar(&fl.scale, "scale", scale,
 		"Scale output image by x amount (defaults to 4)")
+	fs.BoolVar(&fl.noOW, "n", false,
+		"No overwriting existing outputs, instead abort")
+	fs.BoolVar(&fl.noOW, "no-overwrite", false,
+		"No overwriting existing outputs, instead abort")
 	fs.BoolVar(&fl.quiet, "q", false,
 		"Quiet output")
 	fs.BoolVar(&fl.quiet, "quiet", false,
@@ -234,14 +238,14 @@ func determine(input, flagOut string, arg ...string) string {
 	return input + ".png"
 }
 
-func execute(w io.Writer, input, output string, fl *flags) (err error) {
+func execute(w io.Writer, input, output string, fl *flags) error {
 	pal, pErr := parsePalette(fl.palette)
 	if pErr != nil {
 		return pErr
 	}
 
 	if fl.noOW {
-		_, err := os.Open(filepath.Clean(output))
+		_, err := os.Stat(filepath.Clean(output))
 		if err == nil || !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("no overwrite: %w", errOutput)
 		}
@@ -275,29 +279,25 @@ func execute(w io.Writer, input, output string, fl *flags) (err error) {
 		return fmt.Errorf("open output: %w", wErr)
 	}
 
-	defer func() {
-		if wErr := wf.Close(); wErr != nil {
-			err = wErr
-		}
-	}()
-
 	if strings.EqualFold(filepath.Ext(output), ".bmp") {
 		if bErr := bmp.Encode(wf, img); bErr != nil {
+			_ = wf.Close()
 			return fmt.Errorf("bmp encode: %w", bErr)
 		}
 	} else {
 		if pErr := png.Encode(wf, img); pErr != nil {
+			_ = wf.Close()
 			return fmt.Errorf("png encode: %w", pErr)
 		}
+	}
+	if cErr := wf.Close(); cErr != nil {
+		return fmt.Errorf("close writer: %w", cErr)
 	}
 
 	elapsed := time.Since(start)
 
 	reportFinished(w, output, elapsed)
 
-	if err != nil {
-		return fmt.Errorf("close writer: %w", err)
-	}
 	return nil
 }
 
@@ -338,7 +338,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  -v, -version         Display version")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Output Tweaks:")
-	fmt.Fprintln(w, "  -scale <int>         Scale... (default 4)")
+	fmt.Fprintln(w, "  -s, -scale <int>     Integer scale factor, 1 to 4 (default 4)")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Examples:")
 	fmt.Fprintln(w, "  cga game.dat")
