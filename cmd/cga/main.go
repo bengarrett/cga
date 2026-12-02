@@ -325,7 +325,7 @@ func humanSize(b int64) string {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "cga: Converts xxxx BMP images.")
+	fmt.Fprintln(w, "cga: Exports the 4-color, IBM CGA computer game screens to PNG or BMP images.")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  cga [flags] <input.dat> [output.png]")

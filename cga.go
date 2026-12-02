@@ -109,8 +109,8 @@ func (c CGA) Decode(r io.Reader) (img image.Image, err error) {
 	return pal, nil
 }
 
-// Decode reads an image from r and returns it as an image.Image.
-// Limitation: The file must be ....
+// Decode reads an binary CGA image from r and returns it as an image.Image.
+// It uses the default cyan palette and scales the graphics by x4 to create a 1280x800 pixel image.
 func Decode(r io.Reader) (img image.Image, err error) {
 	c := CGA{
 		Palette: PaletteCyan,
