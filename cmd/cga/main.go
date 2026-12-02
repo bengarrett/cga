@@ -160,7 +160,7 @@ func resolveDate() string {
 	}
 	t, err := time.Parse(time.RFC3339, raw)
 	if err == nil {
-		return t.UTC().Format("2006-JAN-02")
+		return strings.ToUpper(t.UTC().Format("2006-Jan-02"))
 	}
 
 	return raw
