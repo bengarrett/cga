@@ -188,6 +188,10 @@ func (d *decoder) decode() []byte {
 	if ok {
 		return buf
 	}
+	buf, ok = d.decodeGet()
+	if ok {
+		return buf
+	}
 	buf, ok = d.decodeLinear()
 	if ok {
 		return buf
@@ -267,6 +271,36 @@ func (d *decoder) decodeBSave() ([]byte, bool) {
 	}
 	out := make([]byte, cgaSize)
 	copy(out, d.data[bsaveLen:bsaveLen+payloadLen])
+	return out, true
+}
+
+// decodeGet decodes a BASIC BSAVE GET graphics array (320x200 4-color CGA, top-down).
+func (d *decoder) decodeGet() ([]byte, bool) {
+	const (
+		getHdrLen = 4
+		banks     = 2
+	)
+	if len(d.data) < bsaveLen+getHdrLen || d.data[0] != bsaveMagic {
+		return nil, false
+	}
+	payloadLen := int(binary.LittleEndian.Uint16(d.data[5:7]))
+	widthBits := int(binary.LittleEndian.Uint16(d.data[bsaveLen : bsaveLen+2]))
+	height := int(binary.LittleEndian.Uint16(d.data[bsaveLen+2 : bsaveLen+getHdrLen]))
+	if widthBits != Width*linearBPP || height != Height || payloadLen != getHdrLen+linearSize {
+		return nil, false
+	}
+	if len(d.data) < bsaveLen+payloadLen || len(d.data) > bsaveLen+payloadLen+1 {
+		return nil, false
+	}
+	src := d.data[bsaveLen+getHdrLen : bsaveLen+payloadLen]
+	out := make([]byte, cgaSize)
+	for y := range Height {
+		dstOff := (y / banks) * rows
+		if y%banks == 1 {
+			dstOff += bankSize
+		}
+		copy(out[dstOff:dstOff+rows], src[y*rows:(y+1)*rows])
+	}
 	return out, true
 }
 

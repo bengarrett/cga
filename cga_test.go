@@ -82,6 +82,7 @@ func TestDecode(t *testing.T) {
 		{"SPI", "SPI", "SPI.bmp", nil, 0, nil},
 		{"BSAVE.16384", "VRAM", "VRAM.bmp", nil, 0, func(tb testing.TB, b []byte) []byte { tb.Helper(); return testutil.BSave(tb, b, 16384) }},
 		{"BSAVE.16192", "VRAM", "VRAM.bmp", nil, 0, func(tb testing.TB, b []byte) []byte { tb.Helper(); return testutil.BSave(tb, b, 16192) }},
+		{"Get", "VRAM", "VRAM.bmp", nil, 0, testutil.Get},
 		{"Linear", "VRAM", "VRAM.bmp", nil, 0, testutil.Linear},
 		{"VRAM.2x.cyan", "VRAM", "VRAM.2x.cyan", cga.PaletteCyan, 2, nil},
 		{"VRAM.2x.cyan.png", "VRAM", "VRAM.2x.cyan.png", cga.PaletteCyan, 2, nil},

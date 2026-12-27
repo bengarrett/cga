@@ -83,3 +83,37 @@ func Linear(tb testing.TB, vram []byte) []byte {
 	}
 	return out
 }
+
+// Get wraps raw interleaved 320x200 CGA VRAM in a BASIC BSAVE GET array header
+// followed by 16,000 bytes of top-down, non-interleaved pixel data.
+func Get(tb testing.TB, vram []byte) []byte {
+	tb.Helper()
+
+	const (
+		widthBits = 640
+		height    = 200
+		rows      = 80
+		bankSize  = 8192
+		banks     = 2
+		bsaveLen  = 7
+		getHdrLen = 4
+		dataLen   = height * rows
+	)
+	if len(vram) < bankSize+(height/banks)*rows {
+		tb.Fatalf("VRAM too short: %d bytes", len(vram))
+	}
+	out := make([]byte, bsaveLen+getHdrLen+dataLen)
+	out[0] = 0xFD
+	binary.LittleEndian.PutUint16(out[5:7], getHdrLen+dataLen)
+	binary.LittleEndian.PutUint16(out[bsaveLen:bsaveLen+2], widthBits)
+	binary.LittleEndian.PutUint16(out[bsaveLen+2:bsaveLen+getHdrLen], height)
+	for y := range height {
+		srcOff := (y / banks) * rows
+		if y%banks == 1 {
+			srcOff += bankSize
+		}
+		dstOff := bsaveLen + getHdrLen + y*rows
+		copy(out[dstOff:dstOff+rows], vram[srcOff:srcOff+rows])
+	}
+	return out
+}
