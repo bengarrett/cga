@@ -196,6 +196,10 @@ func (d *decoder) decode() []byte {
 	if ok {
 		return buf
 	}
+	buf, ok = d.decodeLinearWH()
+	if ok {
+		return buf
+	}
 	buf, ok = d.decodeVRAM()
 	if ok {
 		return buf
@@ -324,6 +328,33 @@ func (d *decoder) decodeLinear() ([]byte, bool) {
 			dstOff += bankSize
 		}
 		copy(out[dstOff:dstOff+rows], linear[srcRow*rows:(srcRow+1)*rows])
+	}
+	return out, true
+}
+
+// decodeLinearWH decodes a 4-byte-header (uint16 LE width, height) top-down
+// linear 320x200 4-color CGA image (16,004 bytes total).
+func (d *decoder) decodeLinearWH() ([]byte, bool) {
+	const (
+		hdrLen = 4
+		banks  = 2
+	)
+	if len(d.data) != hdrLen+linearSize {
+		return nil, false
+	}
+	w := binary.LittleEndian.Uint16(d.data[0:2])
+	h := binary.LittleEndian.Uint16(d.data[2:4])
+	if w != Width || h != Height {
+		return nil, false
+	}
+	src := d.data[hdrLen:]
+	out := make([]byte, cgaSize)
+	for y := range Height {
+		dstOff := (y / banks) * rows
+		if y%banks == 1 {
+			dstOff += bankSize
+		}
+		copy(out[dstOff:dstOff+rows], src[y*rows:(y+1)*rows])
 	}
 	return out, true
 }
