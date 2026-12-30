@@ -1,5 +1,5 @@
-// Package cga decodes 320x200 4-color IBM CGA graphics (raw VRAM, BSAVE,
-// linear, SPI, and self-displaying DOS .COM viewers) into Go image.Image values.
+// Package cga decodes 320x200 4-color IBM CGA graphics and raw 320x200
+// 16-color EGA screen dumps into Go image.Image values.
 package cga
 
 import (
@@ -103,6 +103,8 @@ func (c CGA) Decode(r io.Reader) (image.Image, error) {
 		data:  data,
 		p:     c.Palette,
 		scale: c.Scale,
+		mode6: false,
+		ega:   false,
 	}
 
 	out := d.decode()
@@ -124,6 +126,9 @@ func Decode(r io.Reader) (image.Image, error) {
 }
 
 func (d *decoder) paletted(data []byte) *image.Paletted {
+	if d.ega {
+		return d.palettedEGA(data)
+	}
 	if d.mode6 {
 		return d.palettedMode6(data)
 	}
@@ -181,6 +186,7 @@ type decoder struct {
 	p     color.Palette
 	scale int
 	mode6 bool
+	ega   bool
 }
 
 func (d *decoder) palettedMode6(data []byte) *image.Paletted {
@@ -278,6 +284,10 @@ func (d *decoder) decode() []byte {
 	buf, ok = d.decodeVRAM()
 	if ok {
 		return buf
+	}
+	if len(d.data) == egaSize {
+		d.ega = true
+		return d.data
 	}
 	if d.isMode6COM() {
 		if buf, ok = com.Decode(d.data); ok {

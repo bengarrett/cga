@@ -31,6 +31,7 @@ Game crackers on the PC eventually reversed this system and for the few years of
 - BSAVE binary memory-dump format used in the PC programming languages IBM BASIC, GW-BASIC, and QBASIC.
 - MS-DOS and PC-DOS, .COM (dot com) self-displaying programs with an embedded 16 KB CGA screen.
 - SPI RLE-compressed CGA frames, which use a `SPI` signature and custom compression.
+- Raw 320x200 16-color EGA screen dumps.
 
 #### Examples
 
