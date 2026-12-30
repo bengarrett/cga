@@ -124,6 +124,9 @@ func Decode(r io.Reader) (image.Image, error) {
 }
 
 func (d *decoder) paletted(data []byte) *image.Paletted {
+	if d.mode6 {
+		return d.palettedMode6(data)
+	}
 	const minColors = 4
 	if len(d.p) < minColors {
 		d.p = PaletteCyan
@@ -177,6 +180,78 @@ type decoder struct {
 
 	p     color.Palette
 	scale int
+	mode6 bool
+}
+
+func (d *decoder) palettedMode6(data []byte) *image.Paletted {
+	if d.scale < 1 || d.scale > Scale {
+		d.scale = Scale
+	}
+	const (
+		width6 = Width * 2
+		banks  = 2
+		ppb    = 8
+		shift  = 7
+	)
+	pal := color.Palette{cgaBlack, cgaWhite}
+	x1 := width6 * d.scale
+	y1 := Height * d.scale
+	img := image.NewPaletted(image.Rect(0, 0, x1, y1), pal)
+	for y := range Height {
+		bankOffset := (y / banks) * rows
+		if y%banks == 1 {
+			bankOffset += bankSize
+		}
+		if bankOffset+rows > len(data) {
+			break
+		}
+		row := data[bankOffset : bankOffset+rows]
+		dstRow := y * d.scale * img.Stride
+		firstLine := img.Pix[dstRow : dstRow+x1]
+		for bx := range rows {
+			b := row[bx]
+			baseX := bx * ppb * d.scale
+			for p := range ppb {
+				idx := (b >> (shift - p)) & 1
+				px := baseX + p*d.scale
+				for sx := range d.scale {
+					firstLine[px+sx] = idx
+				}
+			}
+		}
+		for sy := 1; sy < d.scale; sy++ {
+			nextRow := dstRow + sy*img.Stride
+			copy(img.Pix[nextRow:nextRow+x1], firstLine)
+		}
+	}
+	return img
+}
+
+func (d *decoder) isMode6COM() bool {
+	const (
+		scanWindow = 64
+		maxGap     = 32
+	)
+	if len(d.data) < cgaSize {
+		return false
+	}
+	probe := d.data[:min(len(d.data), scanWindow)]
+	vramSig := []byte{0xB8, 0x00, 0xB8, 0x8E, 0xC0}
+	for _, modeSig := range [][]byte{
+		{0xB0, 0x06, 0xCD, 0x10},
+		{0xB8, 0x06, 0x00, 0xCD, 0x10},
+	} {
+		idx := bytes.Index(probe, modeSig)
+		if idx < 0 {
+			continue
+		}
+		start := idx + len(modeSig)
+		end := min(start+maxGap, len(probe))
+		if bytes.Contains(probe[start:end], vramSig) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *decoder) decode() []byte {
@@ -203,6 +278,12 @@ func (d *decoder) decode() []byte {
 	buf, ok = d.decodeVRAM()
 	if ok {
 		return buf
+	}
+	if d.isMode6COM() {
+		if buf, ok = com.Decode(d.data); ok {
+			d.mode6 = true
+			return buf
+		}
 	}
 	buf, ok = com.Decode(d.data)
 	if ok {
