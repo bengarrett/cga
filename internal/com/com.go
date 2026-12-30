@@ -69,7 +69,7 @@ func b800Offset(data []byte) (int, bool) {
 		lo := max(0, i-windowBack)
 		hi := min(n-minMovSi, i+windowAhead)
 		for j := lo; j <= hi; j++ {
-			if si, ok := readSourceAddr(data, n, j); ok && si >= comOrg && si-comOrg+bankSize+bankActive <= len(data) {
+			if si, ok := readSourceAddr(data, n, j); ok && si >= comOrg && si-comOrg+bankActive*2 <= len(data) {
 				return si - comOrg, true
 			}
 		}
